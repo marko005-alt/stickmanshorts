@@ -1,5 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
-import { generateResponse, GatewayError } from "@lovable.dev/ai-gateway";
+import {
+  generateResponse,
+  GatewayError,
+  PaymentRequiredError,
+  RateLimitError,
+} from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 
 import { normalizeStory } from "./story";
@@ -121,13 +126,12 @@ export const generateScript = createServerFn({ method: "POST" })
       return { story, error: null };
     } catch (err) {
       console.error("generateScript failed", err);
-      if (err instanceof GatewayError) {
-        const name = err.constructor.name;
-        if (name === "PaymentRequiredError")
-          return { story: null, error: "AI credits ran out. Add credits to keep writing scripts." };
-        if (name === "RateLimitError")
-          return { story: null, error: "Too many requests right now. Wait a moment and try again." };
-      }
+      if (err instanceof PaymentRequiredError)
+        return { story: null, error: "AI credits ran out. Add credits to keep writing scripts." };
+      if (err instanceof RateLimitError)
+        return { story: null, error: "Too many requests right now. Wait a moment and try again." };
+      if (err instanceof GatewayError)
+        return { story: null, error: "The script writer is unavailable right now. Try again." };
       return { story: null, error: "Couldn't write the script. Please try again." };
     }
   });
