@@ -57,9 +57,9 @@ function trimSilence(buf: AudioBuffer): { from: number; to: number } {
   const data = buf.getChannelData(0);
   const thr = 0.012;
   let from = 0;
-  while (from < data.length && Math.abs(data[from]) < thr) from++;
+  while (from < data.length && Math.abs(data[from] ?? 0) < thr) from++;
   let to = data.length - 1;
-  while (to > from && Math.abs(data[to]) < thr) to--;
+  while (to > from && Math.abs(data[to] ?? 0) < thr) to--;
   const pad = Math.floor(SAMPLE_RATE * 0.04);
   return { from: Math.max(0, from - pad), to: Math.min(data.length, to + pad) };
 }
@@ -87,8 +87,7 @@ export async function synthesizeStory(
 
   const decodeCtx = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   const segments: { buf: AudioBuffer; from: number; to: number }[] = [];
-  for (let i = 0; i < story.beats.length; i++) {
-    const beat = story.beats[i];
+  for (const [i, beat] of story.beats.entries()) {
     onProgress({
       phase: "speak",
       progress: i / story.beats.length,
@@ -97,7 +96,7 @@ export async function synthesizeStory(
     const wav = await tts.predict({ text: beat.text, voiceId });
     const raw = await decode(decodeCtx, wav);
     const charIdx = story.characters.findIndex((c) => c.id === beat.speaker);
-    const rate = charIdx >= 0 ? CHARACTER_PITCH[charIdx % CHARACTER_PITCH.length] : 1;
+    const rate = charIdx >= 0 ? (CHARACTER_PITCH[charIdx % CHARACTER_PITCH.length] ?? 1) : 1;
     const buf = await renderAtRate(raw, rate);
     segments.push({ buf, ...trimSilence(buf) });
   }
@@ -118,6 +117,7 @@ export async function synthesizeStory(
     const start = cursor / SAMPLE_RATE;
     const end = (cursor + src.length) / SAMPLE_RATE;
     const beat = story.beats[i];
+    if (!beat) return;
     beats.push({
       ...beat,
       index: i,
@@ -130,14 +130,15 @@ export async function synthesizeStory(
 
   // gentle normalisation so every video has the same loudness
   let peak = 0;
-  for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+  for (const v of out) peak = Math.max(peak, Math.abs(v));
   if (peak > 0) {
     const g = 0.92 / peak;
-    for (let i = 0; i < out.length; i++) out[i] *= g;
+    for (let i = 0; i < out.length; i++) out[i] = (out[i] ?? 0) * g;
   }
 
   const duration = master.duration;
-  if (beats.length) beats[beats.length - 1].end = duration;
+  const lastBeat = beats[beats.length - 1];
+  if (lastBeat) lastBeat.end = duration;
 
   return {
     duration,
