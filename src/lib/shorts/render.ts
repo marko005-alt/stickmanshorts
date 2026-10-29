@@ -247,7 +247,14 @@ function drawCast(
   cast.forEach((c, i) => {
     const targetX = xs[i] ?? W / 2;
     const pi = prevCast.indexOf(c.id);
-    const fromX = pi >= 0 ? (prevXs[pi] ?? targetX) : targetX < W / 2 ? -260 : W + 260;
+    const fromX =
+      pi >= 0
+        ? (prevXs[pi] ?? targetX)
+        : beat.index === 0
+          ? targetX // first frame doubles as the thumbnail: start on screen
+          : targetX < W / 2
+            ? -260
+            : W + 260;
     const p = pi >= 0 ? easeOut(clamp01(local / 0.35)) : easeOutBack(clamp01(local / 0.45));
     const x = fromX + (targetX - fromX) * p;
     const speaking = beat.speaker === c.id;

@@ -7,7 +7,7 @@ export const VOICES = [
   { id: "en_US-hfc_male-medium", label: "Documentary (US male)", size: "63 MB" },
   { id: "en_GB-alan-medium", label: "British narrator", size: "63 MB" },
   { id: "en_US-hfc_female-medium", label: "Storyteller (US female)", size: "63 MB" },
-  { id: "en_US-amy-low", label: "Quick & light (US female)", size: "28 MB" },
+  { id: "en_US-amy-low", label: "Bright (US female)", size: "63 MB" },
 ] as const;
 export type VoiceId = (typeof VOICES)[number]["id"];
 
