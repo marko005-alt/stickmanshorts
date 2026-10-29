@@ -10,15 +10,18 @@ export function timeWords(text: string, start: number, end: number): TimedWord[]
   const weights = words.map((w) => {
     const letters = w.replace(/[^\p{L}\p{N}]/gu, "").length;
     const pause = /[.!?]$/.test(w) ? 3 : /[,;:—-]$/.test(w) ? 1.5 : 0;
-    return { speak: letters + 2, pause };
+    return { word: w, speak: letters + 2, pause };
   });
+  // the final word's pause is not spoken time
+  const last = weights[weights.length - 1];
+  if (last) last.pause = 0;
   const total = weights.reduce((s, w) => s + w.speak + w.pause, 0);
   const span = Math.max(0.01, end - start);
   let t = start;
-  return words.map((w, i) => {
-    const speak = (weights[i].speak / total) * span;
-    const pause = (weights[i].pause / total) * span;
-    const word = { text: w, start: t, end: t + speak };
+  return weights.map((w) => {
+    const speak = (w.speak / total) * span;
+    const pause = (w.pause / total) * span;
+    const word = { text: w.word, start: t, end: t + speak };
     t += speak + pause;
     return word;
   });
@@ -27,8 +30,8 @@ export function timeWords(text: string, start: number, end: number): TimedWord[]
 /** Index of the word being spoken at time t, or -1 before the first word. */
 export function activeWordIndex(words: TimedWord[], t: number): number {
   let idx = -1;
-  for (let i = 0; i < words.length; i++) {
-    if (t >= words[i].start) idx = i;
+  for (const [i, w] of words.entries()) {
+    if (t >= w.start) idx = i;
     else break;
   }
   return idx;
@@ -49,7 +52,7 @@ export function chunkWords(words: TimedWord[], size = 3): TimedWord[][] {
   return chunks;
 }
 
-/** Loudness envelope of a mono/stereo buffer, normalised so speech peaks ≈ 1. */
+/** Loudness envelope of mono/stereo channels, normalised so speech peaks ≈ 1. */
 export function computeEnvelope(
   channels: Float32Array[],
   sampleRate: number,
@@ -63,18 +66,22 @@ export function computeEnvelope(
     let sum = 0;
     const from = f * hop;
     const to = Math.min(len, from + hop);
-    for (const ch of channels) for (let i = from; i < to; i++) sum += ch[i] * ch[i];
+    for (const ch of channels) {
+      for (let i = from; i < to; i++) {
+        const s = ch[i] ?? 0;
+        sum += s * s;
+      }
+    }
     env[f] = Math.sqrt(sum / Math.max(1, (to - from) * channels.length));
   }
   const sorted = Array.from(env).sort((a, b) => a - b);
   const ref = sorted[Math.floor(sorted.length * 0.95)] || 1;
-  for (let f = 0; f < frames; f++) env[f] = Math.min(1, env[f] / ref);
+  for (let f = 0; f < frames; f++) env[f] = Math.min(1, (env[f] ?? 0) / ref);
   return env;
 }
 
 /** 2-frame mouth: open when the voice is loud enough at time t. */
 export function isMouthOpen(env: Float32Array, rate: number, t: number, threshold = 0.28) {
-  const i = Math.floor(t * rate);
-  if (i < 0 || i >= env.length) return false;
-  return env[i] > threshold;
+  const v = env[Math.floor(t * rate)];
+  return v !== undefined && v > threshold;
 }
