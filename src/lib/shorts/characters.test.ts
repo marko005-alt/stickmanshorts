@@ -57,6 +57,7 @@ describe("word timing", () => {
     expect(words).toHaveLength(3);
     expect(words[0]?.start).toBe(1);
     expect(words[2]?.end).toBeCloseTo(3, 5);
-    expect(words[1]!.start).toBeGreaterThan(words[0]!.end);
+    // a comma after "fell," leaves a short pause before the next word
+    expect(words[2]!.start).toBeGreaterThan(words[1]!.end);
   });
 });
