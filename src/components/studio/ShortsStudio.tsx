@@ -228,7 +228,9 @@ export function ShortsStudio() {
                 size="icon"
                 className="h-11 w-11"
                 aria-label="Random topic"
-                onClick={() => setTopic(RANDOM_TOPICS[Math.floor(Math.random() * RANDOM_TOPICS.length)])}
+                onClick={() =>
+                  setTopic(RANDOM_TOPICS[Math.floor(Math.random() * RANDOM_TOPICS.length)] ?? "")
+                }
               >
                 <Dices />
               </Button>

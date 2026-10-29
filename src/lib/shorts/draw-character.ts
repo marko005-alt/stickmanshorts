@@ -704,7 +704,7 @@ function drawHeadwear(ctx: Ctx, c: Character, t: number) {
       for (const [x, y] of [
         [-6, -76],
         [12, -118],
-      ]) {
+      ] as const) {
         circle(ctx, x, y, 6);
         ctx.fill();
       }
@@ -890,7 +890,7 @@ function drawEmotionFx(ctx: Ctx, emotion: Emotion, t: number) {
       [64, -48, 54, -38],
       [44, -28, 54, -38],
       [64, -28, 54, -38],
-    ]) {
+    ] as const) {
       line(ctx, { x: a, y: b }, { x: c2, y: d }, 5, "#d63a2f");
     }
   } else if (emotion === "sad") {

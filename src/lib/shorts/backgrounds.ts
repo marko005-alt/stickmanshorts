@@ -374,7 +374,7 @@ export function drawBackground(ctx: Ctx, setting: Setting, t: number) {
         [200, 1320, 60],
         [820, 1260, 40],
         [600, 1700, 80],
-      ]) {
+      ] as const) {
         ctx.beginPath();
         ctx.ellipse(x, y, rr, rr * 0.35, 0, 0, Math.PI * 2);
         ctx.fill();

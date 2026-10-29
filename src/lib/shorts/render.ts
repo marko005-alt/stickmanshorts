@@ -164,6 +164,7 @@ export function drawCaptions(ctx: Ctx, beat: TimedBeat, t: number, style: Captio
   const idx = activeWordIndex(beat.words, t);
   if (idx < 0) return;
   const word = beat.words[idx];
+  if (!word) return;
   const pop = 1 - clamp01((t - word.start) / 0.14);
 
   if (style === "single") {
@@ -187,7 +188,7 @@ export function drawCaptions(ctx: Ctx, beat: TimedBeat, t: number, style: Captio
     ctx.shadowOffsetY = 12;
     ctx.strokeText(text, 0, 0);
     ctx.shadowColor = "transparent";
-    ctx.fillStyle = [NEON, PAPER, HOT_RED][idx % 3];
+    ctx.fillStyle = [NEON, PAPER, HOT_RED][idx % 3] ?? NEON;
     ctx.fillText(text, 0, 0);
     ctx.restore();
     return;
@@ -218,8 +219,11 @@ export function drawCaptions(ctx: Ctx, beat: TimedBeat, t: number, style: Captio
 function beatAt(timeline: Timeline, t: number): TimedBeat | null {
   const beats = timeline.beats;
   if (!beats.length) return null;
-  for (let i = beats.length - 1; i >= 0; i--) if (t >= beats[i].start) return beats[i];
-  return beats[0];
+  for (let i = beats.length - 1; i >= 0; i--) {
+    const b = beats[i];
+    if (b && t >= b.start) return b;
+  }
+  return beats[0] ?? null;
 }
 
 function drawCast(
@@ -241,9 +245,9 @@ function drawCast(
 
   // name tags first so bodies overlap nothing important
   cast.forEach((c, i) => {
-    const targetX = xs[i];
+    const targetX = xs[i] ?? W / 2;
     const pi = prevCast.indexOf(c.id);
-    const fromX = pi >= 0 ? prevXs[pi] : targetX < W / 2 ? -260 : W + 260;
+    const fromX = pi >= 0 ? (prevXs[pi] ?? targetX) : targetX < W / 2 ? -260 : W + 260;
     const p = pi >= 0 ? easeOut(clamp01(local / 0.35)) : easeOutBack(clamp01(local / 0.45));
     const x = fromX + (targetX - fromX) * p;
     const speaking = beat.speaker === c.id;
@@ -351,8 +355,12 @@ export function renderFrame(
     ctx.restore();
     return;
   }
-  const beat = beatAt(timeline, t) ?? timeline.beats[0];
-  const prev = beat.index > 0 ? timeline.beats[beat.index - 1] : null;
+  const beat = beatAt(timeline, t);
+  if (!beat) {
+    ctx.restore();
+    return;
+  }
+  const prev = beat.index > 0 ? (timeline.beats[beat.index - 1] ?? null) : null;
   const local = t - beat.start;
 
   // zoom punch on every beat
