@@ -78,7 +78,7 @@ function drawTitle(ctx: Ctx, title: string) {
 function drawSubscribe(ctx: Ctx, local: number) {
   const s = easeOutBack(clamp01(local / 0.5)) * (1 + Math.sin(local * 8) * 0.03);
   ctx.save();
-  ctx.translate(W / 2, 1010);
+  ctx.translate(W / 2, 920);
   ctx.scale(s, s);
   roundRect(ctx, -230 + 8, -60 + 8, 460, 120, 60);
   ctx.fillStyle = INK;
