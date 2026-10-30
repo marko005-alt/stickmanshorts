@@ -11,10 +11,14 @@ import { normalizeStory } from "./story";
 import {
   ACCESSORIES,
   EMOTIONS,
+  FOCUS_ICONS,
   OUTFIT_COLORS,
   POSES,
+  SCENE_PROPS,
   SECTIONS,
   SETTINGS,
+  TIMES,
+  WEATHER,
   type Story,
 } from "./types";
 
@@ -32,12 +36,30 @@ Rules:
 - Pick accessories that fit each character's era and job from the allowed list: at most 1 hat, 1 outfit, 2 face items and 2 held items.
 - About half the beats should be spoken by a character in first person (speaker = that character's id); the rest by "narrator".
 - onScreen lists 1 to 3 character ids visible in that beat. The speaking character must be on screen.
-- Pick an emotion, pose and setting for every beat that matches what is happening.`;
+- Pick an emotion, pose and setting for every beat that matches what is happening.
+
+Scene dressing (make every frame show the story, like OverSimplified):
+- setting: the real place of that moment (Egypt -> pyramids, gladiators -> arena, Wild West -> wild-west, Industrial Revolution -> factory). Change setting when the story moves.
+- time and weather: match the story (a night raid -> night, Napoleon in Russia -> snow, a city burning -> embers, a sea battle in a storm -> storm). Most beats are day + clear.
+- props: 1 to 3 objects standing in the scene that belong to this moment (pirates -> treasure-chest, barrel; a treaty -> table; a siege -> cannon, tent).
+- focus: one big icon for the key thing the line talks about (Newton's apple -> apple, taxes -> money-bag, a discovery -> lightbulb, a death -> skull). Use "none" only when nothing fits.`;
 
 const beatSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["section", "speaker", "text", "emotion", "pose", "setting", "onScreen"],
+  required: [
+    "section",
+    "speaker",
+    "text",
+    "emotion",
+    "pose",
+    "setting",
+    "time",
+    "weather",
+    "props",
+    "focus",
+    "onScreen",
+  ],
   properties: {
     section: { type: "string", enum: [...SECTIONS] },
     speaker: { type: "string", description: 'A character id, or "narrator"' },
@@ -45,6 +67,10 @@ const beatSchema = {
     emotion: { type: "string", enum: [...EMOTIONS] },
     pose: { type: "string", enum: [...POSES] },
     setting: { type: "string", enum: [...SETTINGS] },
+    time: { type: "string", enum: [...TIMES] },
+    weather: { type: "string", enum: [...WEATHER] },
+    props: { type: "array", items: { type: "string", enum: [...SCENE_PROPS] } },
+    focus: { type: "string", enum: [...FOCUS_ICONS, "none"] },
     onScreen: { type: "array", items: { type: "string" } },
   },
 } as const;

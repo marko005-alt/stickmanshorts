@@ -1,13 +1,6 @@
 import { buildCharacter } from "./characters";
-import {
-  EMOTIONS,
-  POSES,
-  SECTIONS,
-  SETTINGS,
-  type Beat,
-  type Character,
-  type Story,
-} from "./types";
+import { dressBeat } from "./props";
+import { EMOTIONS, POSES, SECTIONS, type Beat, type Character, type Story } from "./types";
 
 const pick = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>
   typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : fallback;
@@ -39,6 +32,10 @@ type RawBeat = {
   emotion?: unknown;
   pose?: unknown;
   setting?: unknown;
+  time?: unknown;
+  weather?: unknown;
+  props?: unknown;
+  focus?: unknown;
   onScreen?: unknown;
 };
 
@@ -49,6 +46,9 @@ export const MAX_ON_SCREEN = 3;
 
 /** Turn loosely-shaped AI output into a safe, renderable Story. */
 export function normalizeStory(raw: RawStory, fallbackTopic: string): Story {
+  const title = str(raw.title, 60) || fallbackTopic;
+  const topic = str(raw.topic, 80) || fallbackTopic;
+  const storyContext = `${topic} ${title}`;
   const rawChars: unknown[] = Array.isArray(raw.characters)
     ? raw.characters.slice(0, MAX_CHARACTERS)
     : [];
@@ -72,6 +72,7 @@ export function normalizeStory(raw: RawStory, fallbackTopic: string): Story {
           ? r.accessories.filter((a): a is string => typeof a === "string")
           : [],
         outfitColor: str(r.outfitColor, 12),
+        storyContext,
       }),
     );
   });
@@ -107,7 +108,7 @@ export function normalizeStory(raw: RawStory, fallbackTopic: string): Story {
       text,
       emotion: pick(EMOTIONS, r.emotion, "neutral"),
       pose: pick(POSES, r.pose, "idle"),
-      setting: pick(SETTINGS, r.setting, "village"),
+      ...dressBeat(r, text, storyContext),
       onScreen,
     });
   }
@@ -117,10 +118,5 @@ export function normalizeStory(raw: RawStory, fallbackTopic: string): Story {
     else if (b.section !== "story") b.section = "story";
   });
 
-  return {
-    title: str(raw.title, 60) || fallbackTopic,
-    topic: str(raw.topic, 80) || fallbackTopic,
-    characters,
-    beats,
-  };
+  return { title, topic, characters, beats };
 }
