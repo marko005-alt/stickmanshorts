@@ -1,6 +1,7 @@
-// Flat, OverSimplified-style backdrops drawn procedurally per setting.
+// Flat, OverSimplified-style backdrops drawn procedurally per setting, plus
+// time-of-day grading and weather layers.
 import { INK } from "./palette";
-import type { Setting } from "./types";
+import type { Setting, TimeOfDay, Weather } from "./types";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -409,6 +410,201 @@ export function drawBackground(ctx: Ctx, setting: Setting, t: number) {
       ctx.fill();
       break;
     }
+    case "pyramids": {
+      sky(ctx, "#6cc3ee", "#fbe0a6");
+      sun(ctx, 860, 330, 100, "#fff2b0");
+      clouds(ctx, t, "rgba(255,255,255,0.7)", 17);
+      const pyr = (cx: number, base: number, half: number, h: number) => {
+        outlinedPoly(ctx, [[cx - half, base], [cx, base - h], [cx + half, base]], "#e6be6e");
+        outlinedPoly(ctx, [[cx, base - h], [cx + half, base], [cx + half * 0.25, base]], "#c99a4c", 5);
+        ctx.strokeStyle = "rgba(27,26,23,0.18)";
+        ctx.lineWidth = 3;
+        for (let k = 1; k < 6; k++) {
+          const y = base - (h * k) / 6;
+          const w = half * (1 - k / 6);
+          ctx.beginPath();
+          ctx.moveTo(cx - w, y);
+          ctx.lineTo(cx + w, y);
+          ctx.stroke();
+        }
+      };
+      pyr(780, HORIZON, 230, 330);
+      pyr(330, HORIZON, 320, 480);
+      pyr(960, HORIZON, 120, 170);
+      // heat shimmer
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 4;
+      for (let row = 0; row < 2; row++) {
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 20) {
+          const y = HORIZON - 10 - row * 30 + Math.sin(x / 40 + t * 3 + row) * 4;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      hills(ctx, "#efcd86", HORIZON + 14, 16, 3);
+      ground(ctx, "#f2d390");
+      break;
+    }
+    case "arena": {
+      sky(ctx, "#79c8f1", "#e3f3fb");
+      clouds(ctx, t, "rgba(255,255,255,0.85)", 23);
+      const top = HORIZON - 560;
+      rect(ctx, -20, top, W + 40, 560, "#d8c6a0", 8);
+      for (let tier = 0; tier < 3; tier++) {
+        const y = top + 40 + tier * 170;
+        ctx.fillStyle = INK;
+        ctx.fillRect(-20, y + 136, W + 40, 8);
+        for (let i = 0; i < 8; i++) {
+          const ax = 20 + i * 132;
+          ctx.beginPath();
+          ctx.moveTo(ax, y + 130);
+          ctx.lineTo(ax, y + 50);
+          ctx.arc(ax + 40, y + 50, 40, Math.PI, 0);
+          ctx.lineTo(ax + 80, y + 130);
+          ctx.closePath();
+          ctx.fillStyle = "#7a5a3a";
+          ctx.fill();
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          // cheering crowd heads
+          const crowdCols = ["#d63a2f", "#2f6fd6", "#e0a92b", "#3f8f4a"];
+          for (let k = 0; k < 2; k++) {
+            const hop = Math.abs(Math.sin(t * 6 + i * 1.3 + tier + k * 2)) * 10;
+            ctx.beginPath();
+            ctx.arc(ax + 24 + k * 32, y + 108 - hop, 13, 0, Math.PI * 2);
+            ctx.fillStyle = crowdCols[(i + k + tier) % 4] ?? INK;
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+      ground(ctx, "#e7c98a", "#c9a964");
+      break;
+    }
+    case "jungle": {
+      sky(ctx, "#9fdcc4", "#e6f6d8");
+      // stepped Maya temple
+      for (let k = 0; k < 5; k++) {
+        const w = 420 - k * 70;
+        rect(ctx, 540 - w / 2, HORIZON - 80 - k * 80, w, 80, k % 2 ? "#a7a08a" : "#9a937c", 5);
+      }
+      rect(ctx, 490, HORIZON - 500, 100, 80, "#8a836c", 5);
+      for (let i = 0; i < 7; i++) {
+        const x = i * 170 - 20;
+        ctx.fillStyle = i % 2 ? "#3f8f4a" : "#2f7a3e";
+        ctx.beginPath();
+        ctx.ellipse(x, HORIZON - 40, 150, 110, 0, Math.PI, 0);
+        ctx.fill();
+      }
+      // hanging vines
+      for (let i = 0; i < 6; i++) {
+        const x = 60 + i * 190;
+        const len = 260 + ((i * 97) % 220);
+        const sway = Math.sin(t * 1.4 + i) * 18;
+        ctx.strokeStyle = "#2a6333";
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(x, -10);
+        ctx.quadraticCurveTo(x + sway, len / 2, x + sway * 1.6, len);
+        ctx.stroke();
+        ctx.fillStyle = "#4f9a52";
+        for (let k = 1; k < 5; k++) {
+          const p = k / 5;
+          ctx.beginPath();
+          ctx.ellipse(x + sway * 1.6 * p * p + (k % 2 ? 14 : -14), len * p, 18, 9, k % 2 ? 0.5 : -0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ground(ctx, "#4f8f3f", "#3c7431");
+      break;
+    }
+    case "snow": {
+      sky(ctx, "#a9cbe6", "#eef5fa");
+      outlinedPoly(ctx, [[-80, HORIZON], [280, HORIZON - 480], [640, HORIZON]], "#9fb3c8");
+      outlinedPoly(ctx, [[400, HORIZON], [780, HORIZON - 560], [1160, HORIZON]], "#8fa5bc");
+      outlinedPoly(ctx, [[190, HORIZON - 350], [280, HORIZON - 480], [370, HORIZON - 350], [320, HORIZON - 370], [280, HORIZON - 340], [240, HORIZON - 370]], "#ffffff", 4);
+      outlinedPoly(ctx, [[680, HORIZON - 420], [780, HORIZON - 560], [880, HORIZON - 420], [830, HORIZON - 450], [780, HORIZON - 410], [730, HORIZON - 450]], "#ffffff", 4);
+      for (let i = 0; i < 7; i++) {
+        const x = 60 + i * 160;
+        const h = 260 + ((i * 41) % 110);
+        pine(ctx, x, HORIZON + 20, h, "#3f6f58");
+        outlinedPoly(ctx, [[x, HORIZON + 20 - h], [x + h * 0.14, HORIZON + 20 - h * 0.62], [x - h * 0.14, HORIZON + 20 - h * 0.62]], "#ffffff", 4);
+      }
+      ground(ctx, "#f4f8fb", "#d8e4ee");
+      break;
+    }
+    case "wild-west": {
+      sky(ctx, "#f3a35f", "#fbe0a8");
+      sun(ctx, 300, 500, 130, "#fff0b8");
+      outlinedPoly(ctx, [[560, HORIZON], [610, HORIZON - 300], [900, HORIZON - 300], [960, HORIZON]], "#c4643c");
+      outlinedPoly(ctx, [[-40, HORIZON], [0, HORIZON - 200], [220, HORIZON - 200], [260, HORIZON]], "#b5562f");
+      // saloon front
+      rect(ctx, 640, HORIZON - 380, 360, 380, "#a7713f", 7);
+      rect(ctx, 610, HORIZON - 440, 420, 70, "#8a5a36", 7);
+      ctx.fillStyle = PAPER_SIGN;
+      ctx.font = "400 46px 'Archivo Black', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("SALOON", 820, HORIZON - 404);
+      rect(ctx, 770, HORIZON - 170, 100, 170, "#6b4426", 5);
+      rect(ctx, 670, HORIZON - 300, 80, 80, "#ffd76a", 5);
+      rect(ctx, 890, HORIZON - 300, 80, 80, "#ffd76a", 5);
+      // tumbleweed
+      const tx = ((t * 160) % (W + 300)) - 150;
+      const ty = HORIZON + 40 - Math.abs(Math.sin(t * 5)) * 40;
+      ctx.strokeStyle = "#8a6a3a";
+      ctx.lineWidth = 5;
+      for (let k = 0; k < 4; k++) {
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, 40, 34, t * 6 + k, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ground(ctx, "#e2b06e", "#c6924f");
+      break;
+    }
+    case "factory": {
+      sky(ctx, "#a9a9b2", "#d9d3c8");
+      // smokestacks
+      for (const [x, h] of [[200, 620], [360, 540], [860, 680]] as const) {
+        rect(ctx, x - 40, HORIZON - h, 80, h, "#9b4a36", 6);
+        rect(ctx, x - 50, HORIZON - h - 20, 100, 30, "#7a3a2a", 5);
+        for (let k = 0; k < 4; k++) {
+          const p = (t * 0.35 + k / 4 + x * 0.001) % 1;
+          ctx.fillStyle = `rgba(70,68,70,${0.55 * (1 - p)})`;
+          ctx.beginPath();
+          ctx.arc(x + p * 140, HORIZON - h - 40 - p * 360, 40 + p * 80, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      rect(ctx, 60, HORIZON - 320, 960, 320, "#b45a42", 7);
+      // saw-tooth roof
+      for (let i = 0; i < 6; i++) {
+        outlinedPoly(ctx, [[60 + i * 160, HORIZON - 320], [60 + i * 160, HORIZON - 400], [220 + i * 160, HORIZON - 320]], "#6c737b", 5);
+      }
+      for (let i = 0; i < 6; i++) rect(ctx, 100 + i * 155, HORIZON - 250, 90, 110, i % 2 ? "#ffd76a" : "#f3c64e", 5);
+      // spinning gear on the wall
+      ctx.save();
+      ctx.translate(540, HORIZON - 70);
+      ctx.rotate(t * 1.2);
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const r = i % 2 ? 46 : 60;
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#6c737b";
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.restore();
+      ground(ctx, "#7e7a74", "#5f5c57");
+      break;
+    }
     case "village":
     default: {
       sky(ctx, "#86cdf2", "#e2f3fb");
@@ -417,9 +613,193 @@ export function drawBackground(ctx: Ctx, setting: Setting, t: number) {
       hills(ctx, "#86bf6a", HORIZON - 60, 50, 0.7);
       house(ctx, 110, HORIZON + 10, 200, "#f2e3c4", "#c44b36");
       house(ctx, 740, HORIZON + 10, 230, "#efd9b4", "#8a5a36");
+      // chimney smoke
+      rect(ctx, 870, HORIZON - 290, 34, 70, "#8a5a36", 5);
+      for (let k = 0; k < 4; k++) {
+        const p = (t * 0.4 + k / 4) % 1;
+        ctx.fillStyle = `rgba(240,240,240,${0.8 * (1 - p)})`;
+        ctx.beginPath();
+        ctx.arc(887 + Math.sin(p * 6) * 20 + p * 50, HORIZON - 300 - p * 260, 18 + p * 34, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ground(ctx, "#8cc56f", "#74ab59");
       break;
     }
+  }
+}
+
+const PAPER_SIGN = "#fbe7b5";
+
+const SKY_SETTINGS = new Set<Setting>([
+  "battlefield",
+  "desert",
+  "ocean",
+  "mountains",
+  "city",
+  "castle",
+  "temple",
+  "forest",
+  "village",
+  "pyramids",
+  "arena",
+  "jungle",
+  "snow",
+  "wild-west",
+  "factory",
+]);
+
+/** Whether a setting is outdoors with an open sky (time + weather apply). */
+export const hasSky = (setting: Setting) => SKY_SETTINGS.has(setting);
+
+function birds(ctx: Ctx, t: number) {
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 4; i++) {
+    const x = ((t * (60 + i * 14) + i * 290) % (W + 200)) - 100;
+    const y = 300 + i * 70 + Math.sin(t * 1.5 + i) * 20;
+    const flap = Math.sin(t * 10 + i * 2) * 10;
+    ctx.beginPath();
+    ctx.moveTo(x - 22, y - flap);
+    ctx.quadraticCurveTo(x - 10, y - 8, x, y);
+    ctx.quadraticCurveTo(x + 10, y - 8, x + 22, y - flap);
+    ctx.stroke();
+  }
+}
+
+/**
+ * Time-of-day grade over the backdrop (not the characters), plus sky life:
+ * moon and stars at night, birds on clear days.
+ */
+export function drawSkyMood(ctx: Ctx, setting: Setting, time: TimeOfDay, weather: Weather, t: number) {
+  if (!hasSky(setting)) return;
+  if (time === "night") {
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = "#4a5596";
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    if (weather === "clear" || weather === "embers") {
+      const r = rng(77);
+      for (let i = 0; i < 50; i++) {
+        const tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
+        ctx.fillStyle = `rgba(255,250,220,${0.35 + tw * 0.6})`;
+        ctx.fillRect(r() * W, 260 + r() * 360, 4, 4);
+      }
+      ctx.fillStyle = "#fff6d0";
+      ctx.beginPath();
+      ctx.arc(840, 380, 70, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,246,208,0.15)";
+      ctx.beginPath();
+      ctx.arc(840, 380, 120, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (time === "sunset") {
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#ff9a7a");
+    g.addColorStop(0.6, "#ffc79a");
+    g.addColorStop(1, "#f0c8b0");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  if (weather === "storm" || weather === "rain") {
+    ctx.fillStyle = weather === "storm" ? "rgba(40,45,70,0.4)" : "rgba(70,80,100,0.25)";
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (time !== "night" && weather === "clear" && setting !== "factory") birds(ctx, t);
+}
+
+/** Foreground weather drawn over the whole scene (characters included). */
+export function drawWeather(ctx: Ctx, setting: Setting, weather: Weather, t: number) {
+  const outdoor = hasSky(setting);
+  if (!outdoor && weather !== "embers" && weather !== "fog") return;
+  const r = rng(99);
+  switch (weather) {
+    case "rain":
+    case "storm": {
+      const n = weather === "storm" ? 140 : 90;
+      ctx.strokeStyle = "rgba(200,220,255,0.65)";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const sx = r() * (W + 300);
+        const speed = 1400 + r() * 600;
+        const y = ((r() * H + t * speed) % (H + 100)) - 50;
+        const x = sx - y * 0.18;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 10, y + 48);
+      }
+      ctx.stroke();
+      if (weather === "storm") {
+        const cycle = t % 3.7;
+        if (cycle < 0.35) {
+          const a = cycle < 0.08 ? 0.7 : 0.7 * (1 - (cycle - 0.08) / 0.27);
+          ctx.strokeStyle = `rgba(255,250,200,${Math.min(1, a + 0.3)})`;
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          const bx = 260 + (Math.floor(t / 3.7) % 3) * 260;
+          ctx.moveTo(bx, 0);
+          ctx.lineTo(bx - 40, 160);
+          ctx.lineTo(bx + 30, 200);
+          ctx.lineTo(bx - 30, 380);
+          ctx.lineTo(bx + 20, 420);
+          ctx.lineTo(bx - 50, 620);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255,255,255,${a * 0.5})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+      break;
+    }
+    case "snow": {
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      for (let i = 0; i < 90; i++) {
+        const s = 4 + r() * 9;
+        const speed = 70 + r() * 110;
+        const y = ((r() * H + t * speed) % (H + 40)) - 20;
+        const x = (r() * W + Math.sin(t * 1.3 + i) * 30 + W) % W;
+        ctx.beginPath();
+        ctx.arc(x, y, s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case "fog": {
+      for (let i = 0; i < 6; i++) {
+        const y = 900 + i * 170;
+        const x = ((r() * W + t * (20 + i * 8)) % (W + 800)) - 400;
+        ctx.fillStyle = "rgba(240,240,236,0.32)";
+        ctx.beginPath();
+        ctx.ellipse(x, y, 420, 90, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + 700, y + 40, 360, 80, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case "embers": {
+      const g = ctx.createLinearGradient(0, H, 0, H * 0.45);
+      g.addColorStop(0, "rgba(255,90,30,0.4)");
+      g.addColorStop(1, "rgba(255,90,30,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 60; i++) {
+        const speed = 120 + r() * 180;
+        const p = ((r() * H + t * speed) % H) / H;
+        const y = H - p * H;
+        const x = (r() * W + Math.sin(t * 2 + i) * 40 + W) % W;
+        const s = 4 + r() * 6;
+        ctx.fillStyle = `rgba(255,${150 + Math.floor(r() * 90)},60,${0.9 * (1 - p)})`;
+        ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      }
+      break;
+    }
+    default:
+      break;
   }
 }
 

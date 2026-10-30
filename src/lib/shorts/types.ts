@@ -87,7 +87,7 @@ export const SETTINGS = [
 export type Setting = (typeof SETTINGS)[number];
 
 /** Settings with no sky: time of day and weather are not drawn there. */
-export const INDOOR_SETTINGS: readonly Setting[] = ["lab", "palace", "factory"];
+export const INDOOR_SETTINGS: readonly Setting[] = ["lab", "palace"];
 
 export const TIMES = ["day", "sunset", "night"] as const;
 export type TimeOfDay = (typeof TIMES)[number];
