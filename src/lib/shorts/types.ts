@@ -77,8 +77,75 @@ export const SETTINGS = [
   "space",
   "palace",
   "village",
+  "pyramids",
+  "arena",
+  "jungle",
+  "snow",
+  "wild-west",
+  "factory",
 ] as const;
 export type Setting = (typeof SETTINGS)[number];
+
+/** Settings with no sky: time of day and weather are not drawn there. */
+export const INDOOR_SETTINGS: readonly Setting[] = ["lab", "palace", "factory"];
+
+export const TIMES = ["day", "sunset", "night"] as const;
+export type TimeOfDay = (typeof TIMES)[number];
+
+export const WEATHER = ["clear", "rain", "snow", "storm", "fog", "embers"] as const;
+export type Weather = (typeof WEATHER)[number];
+
+/** Objects standing in the scene, behind the characters. */
+export const SCENE_PROPS = [
+  "cannon",
+  "campfire",
+  "treasure-chest",
+  "throne",
+  "tent",
+  "barrel",
+  "anchor",
+  "rocket",
+  "statue",
+  "column",
+  "horse",
+  "cart",
+  "chalkboard",
+  "bookshelf",
+  "palm-tree",
+  "cactus",
+  "anvil",
+  "globe",
+  "banner",
+  "crates",
+  "table",
+  "telescope-stand",
+] as const;
+export type SceneProp = (typeof SCENE_PROPS)[number];
+
+/** Big icon that pops in above the characters to show what the line is about. */
+export const FOCUS_ICONS = [
+  "apple",
+  "coins",
+  "crown",
+  "map",
+  "letter",
+  "bomb",
+  "lightbulb",
+  "atom",
+  "clock",
+  "skull",
+  "heart",
+  "money-bag",
+  "planet",
+  "gear",
+  "trophy",
+  "question",
+  "explosion",
+  "potion",
+  "flag",
+  "crossed-swords",
+] as const;
+export type FocusIcon = (typeof FOCUS_ICONS)[number];
 
 export const OUTFIT_COLORS = [
   "red",
@@ -116,6 +183,12 @@ export type Beat = {
   emotion: Emotion;
   pose: Pose;
   setting: Setting;
+  time: TimeOfDay;
+  weather: Weather;
+  /** Up to 3 objects standing in the scene */
+  props: SceneProp[];
+  /** Icon popping in above the characters, or null */
+  focus: FocusIcon | null;
   onScreen: string[];
 };
 
