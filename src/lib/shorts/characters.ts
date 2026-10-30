@@ -110,7 +110,9 @@ export function assignSlots(list: string[]): {
 
 /**
  * Build a fully-dressed character. AI-suggested accessories go first, then
- * anything the name/role implies fills the remaining empty slots.
+ * anything the name/role implies fills the remaining empty slots. When the
+ * character would still wear no hat and no outfit, the story topic
+ * (`storyContext`) is used so extras still look like they belong in the era.
  */
 export function buildCharacter(input: {
   id: string;
@@ -118,14 +120,23 @@ export function buildCharacter(input: {
   role: string;
   accessories?: string[];
   outfitColor?: string;
+  storyContext?: string;
 }): Character {
   const context = `${input.name} ${input.role}`;
   const inferred = inferAccessories(context);
-  const slots = assignSlots([...(input.accessories ?? []), ...inferred]);
+  let slots = assignSlots([...(input.accessories ?? []), ...inferred]);
+  let colorHint = inferColor(context);
+  if (!slots.headwear && !slots.bodywear && input.storyContext) {
+    const fromStory = inferAccessories(input.storyContext);
+    if (fromStory.length) {
+      slots = assignSlots([...(input.accessories ?? []), ...inferred, ...fromStory]);
+      colorHint ??= inferColor(input.storyContext);
+    }
+  }
   const color: OutfitColor =
     input.outfitColor && isIn(OUTFIT_COLORS, input.outfitColor)
       ? input.outfitColor
-      : (inferColor(context) ?? "blue");
+      : (colorHint ?? "blue");
   return {
     id: input.id,
     name: input.name.trim().slice(0, 28) || "Someone",
