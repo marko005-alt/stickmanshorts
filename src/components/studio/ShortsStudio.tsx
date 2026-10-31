@@ -409,6 +409,17 @@ export function ShortsStudio() {
                           </span>
                         </div>
                         <p className="mt-1.5 text-sm leading-snug">{b.text}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {[
+                            b.time !== "day" ? b.time : null,
+                            b.weather !== "clear" ? b.weather : null,
+                            ...b.props,
+                            b.focus ? `icon: ${b.focus}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                            .replace(/-/g, " ")}
+                        </p>
                       </li>
                     );
                   })}
