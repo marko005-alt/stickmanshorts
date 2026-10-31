@@ -52,6 +52,11 @@ export type CharacterDrawOptions = {
   speaking: boolean;
   t: number;
   seed: number;
+  /** 0 = standing still, 1 = full walking stride */
+  walk?: number;
+  /** Pose held before this one; arms blend from it while poseBlend < 1 */
+  prevPose?: Pose;
+  poseBlend?: number;
 };
 
 function line(ctx: Ctx, a: P, b: P, w = LW, color = INK) {
@@ -912,12 +917,90 @@ function drawEmotionFx(ctx: Ctx, emotion: Emotion, t: number) {
   ctx.restore();
 }
 
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const lerpP = (a: P, b: P, k: number): P => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) });
+const lerpArm = (a: ArmPose, b: ArmPose, k: number): ArmPose => ({
+  elbow: lerpP(a.elbow, b.elbow, k),
+  hand: lerpP(a.hand, b.hand, k),
+  tilt: lerp(a.tilt, b.tilt, k),
+});
+
+/** Arm positions for this instant: blended from the previous pose, plus pose-specific motion. */
+function animatedArms(o: CharacterDrawOptions): { r: ArmPose; l: ArmPose } {
+  const to = POSE_ARMS[o.pose];
+  const from = POSE_ARMS[o.prevPose ?? o.pose];
+  const k = o.poseBlend ?? 1;
+  const r = lerpArm(from.r, to.r, k);
+  const l = lerpArm(from.l, to.l, k);
+  const t = o.t + o.seed;
+  const add = (a: ArmPose, dx: number, dy: number, dt = 0, elbowShare = 0.4) => {
+    a.hand = { x: a.hand.x + dx, y: a.hand.y + dy };
+    a.elbow = { x: a.elbow.x + dx * elbowShare, y: a.elbow.y + dy * elbowShare };
+    a.tilt += dt;
+  };
+  const w = k; // pose motion fades in with the blend
+  switch (o.pose) {
+    case "cheer":
+      add(r, Math.sin(t * 8) * 16 * w, Math.cos(t * 8) * 8 * w, Math.sin(t * 8) * 0.2 * w);
+      add(l, -Math.sin(t * 8 + 1) * 16 * w, Math.cos(t * 8 + 1) * 8 * w, -Math.sin(t * 8 + 1) * 0.2 * w);
+      break;
+    case "fight": {
+      const swingK = Math.pow(Math.max(0, Math.sin(t * 4.5)), 3);
+      add(r, swingK * 46 * w, swingK * 40 * w, swingK * 0.9 * w, 0.5);
+      add(l, Math.sin(t * 4.5 + 2) * 6 * w, 0);
+      break;
+    }
+    case "point":
+      add(r, Math.max(0, Math.sin(t * 6)) * 14 * w, Math.sin(t * 6) * 4 * w);
+      break;
+    case "think":
+      add(r, 0, -Math.abs(Math.sin(t * 4)) * 8 * w, 0, 0.1);
+      break;
+    case "shrug": {
+      const s = Math.abs(Math.sin(t * 3)) * 14 * w;
+      add(r, 0, -s);
+      add(l, 0, -s);
+      break;
+    }
+    default:
+      add(r, 0, Math.sin(t * 2.2) * 3);
+      add(l, 0, Math.sin(t * 2.2 + 0.4) * 3);
+  }
+  // gesture while talking
+  if (o.speaking) {
+    const g = Math.sin(o.t * 9 + o.seed) * 7;
+    add(r, 0, g);
+    add(l, 0, -g * 0.5);
+  }
+  // arms swing opposite to the legs while walking
+  const walk = o.walk ?? 0;
+  if (walk > 0) {
+    const ph = o.t * 11 + o.seed;
+    const sw = Math.sin(ph) * 34 * walk;
+    add(r, -sw, 0, -sw * 0.004);
+    add(l, sw, 0, sw * 0.004);
+  }
+  return { r, l };
+}
+
 export function drawCharacter(ctx: Ctx, c: Character, o: CharacterDrawOptions) {
-  const arms = POSE_ARMS[o.pose];
-  const swing = o.speaking ? Math.sin(o.t * 9 + o.seed) * 7 : 0;
-  const r = { ...arms.r, hand: { x: arms.r.hand.x, y: arms.r.hand.y + swing } };
-  const l = { ...arms.l, hand: { x: arms.l.hand.x, y: arms.l.hand.y - swing * 0.5 } };
+  const { r, l } = animatedArms(o);
   const hasRobe = c.bodywear === "royal-robe";
+  const walk = o.walk ?? 0;
+  const ph = o.t * 11 + o.seed;
+
+  // body language: lean forward when angry/sad, back when shocked, breathe always
+  const lean =
+    (o.emotion === "angry" ? 0.08 : o.emotion === "sad" ? 0.06 : o.emotion === "shocked" ? -0.07 : 0) +
+    walk * 0.08 +
+    (o.pose === "fight" ? 0.05 : 0);
+  const breathe = 1 + Math.sin(o.t * 2.2 + o.seed) * 0.014;
+  const upper = () => {
+    ctx.translate(0, HIP_Y);
+    ctx.rotate(lean);
+    ctx.scale(1, breathe);
+    ctx.translate(0, -HIP_Y);
+  };
 
   ctx.save();
   ctx.translate(o.x, o.y);
@@ -925,26 +1008,45 @@ export function drawCharacter(ctx: Ctx, c: Character, o: CharacterDrawOptions) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // ground shadow
+  // ground shadow (shrinks when the body bobs up)
+  const bob = Math.abs(Math.sin(ph)) * 12 * walk;
   ctx.beginPath();
-  ctx.ellipse(0, 4, 80, 14, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 4, 80 - bob * 1.5, 14, 0, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(0,0,0,0.18)";
   ctx.fill();
+  ctx.translate(0, -bob);
 
-  drawCapeBack(ctx, c, o.t);
+  ctx.save();
+  upper();
+  drawCapeBack(ctx, c, o.t + walk * o.t);
+  ctx.restore();
 
-  // legs
+  // legs (stride while walking)
+  const lift = (v: number) => -Math.max(0, v) * 30 * walk;
+  const footL: P = { x: lerp(-40, Math.sin(ph) * 52, walk), y: lift(Math.cos(ph)) + bob };
+  const footR: P = { x: lerp(40, -Math.sin(ph) * 52, walk), y: lift(-Math.cos(ph)) + bob };
   if (!hasRobe) {
-    polyline(ctx, [{ x: -40, y: 0 }, { x: -8, y: HIP_Y + 10 }, { x: 0, y: HIP_Y }]);
-    polyline(ctx, [{ x: 40, y: 0 }, { x: 8, y: HIP_Y + 10 }, { x: 0, y: HIP_Y }]);
+    for (const [foot, side] of [
+      [footL, -1],
+      [footR, 1],
+    ] as const) {
+      const knee = lerpP({ x: side * 8, y: HIP_Y + 10 }, { x: foot.x * 0.5 + 16, y: (HIP_Y + foot.y) / 2 }, walk);
+      polyline(ctx, [foot, knee, { x: 0, y: HIP_Y }]);
+      line(ctx, foot, { x: foot.x + 18, y: foot.y }, 12);
+    }
   } else {
-    line(ctx, { x: -26, y: -24 }, { x: -34, y: 0 });
-    line(ctx, { x: 26, y: -24 }, { x: 34, y: 0 });
+    for (const [foot, side] of [
+      [footL, -1],
+      [footR, 1],
+    ] as const) {
+      const f = { x: lerp(side * 34, foot.x * 0.6, walk), y: foot.y };
+      line(ctx, { x: side * 26, y: -24 }, f);
+      line(ctx, f, { x: f.x + 18, y: f.y }, 12);
+    }
   }
-  // feet
-  line(ctx, { x: -40, y: 0 }, { x: -22, y: 0 }, 12);
-  line(ctx, { x: 40, y: 0 }, { x: 58, y: 0 }, 12);
 
+  ctx.save();
+  upper();
   // torso
   line(ctx, { x: 0, y: NECK_Y }, { x: 0, y: HIP_Y });
   drawOutfit(ctx, c);
@@ -973,10 +1075,11 @@ export function drawCharacter(ctx: Ctx, c: Character, o: CharacterDrawOptions) {
   }
   if (rightItem) drawItem(ctx, rightItem, r.hand, r.tilt, c, o.t);
 
-  // head
+  // head: nods while talking, tilts with mood
   ctx.save();
   ctx.translate(0, HEAD_Y);
-  const tiltHead = o.pose === "think" ? -0.12 : o.emotion === "sad" ? 0.08 : 0;
+  const nod = o.speaking ? Math.sin(o.t * 7 + o.seed) * 0.06 : Math.sin(o.t * 1.3 + o.seed) * 0.025;
+  const tiltHead = (o.pose === "think" ? -0.12 : o.emotion === "sad" ? 0.12 : o.emotion === "shocked" ? -0.06 : 0) + nod;
   ctx.rotate(tiltHead);
   if (c.headwear === "pharaoh-headdress") drawHeadwear(ctx, c, o.t); // sits behind face sides
   circle(ctx, 0, 0, HEAD_R);
@@ -991,6 +1094,7 @@ export function drawCharacter(ctx: Ctx, c: Character, o: CharacterDrawOptions) {
   ctx.restore();
 
   drawEmotionFx(ctx, o.emotion, o.t);
+  ctx.restore();
   ctx.restore();
 }
 
