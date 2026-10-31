@@ -473,19 +473,6 @@ export function drawSceneProp(ctx: Ctx, prop: SceneProp, t: number, seed = 0) {
   ctx.restore();
 }
 
-/** Height of each prop in local units, used to keep tall ones behind the title. */
-export const PROP_HEIGHT: Partial<Record<SceneProp, number>> = {
-  "palm-tree": 470,
-  banner: 410,
-  column: 390,
-  statue: 380,
-  throne: 380,
-  bookshelf: 340,
-  cactus: 330,
-  chalkboard: 320,
-  rocket: 330,
-  horse: 340,
-};
 
 // ───────────────────────── focus icons ─────────────────────────
 
