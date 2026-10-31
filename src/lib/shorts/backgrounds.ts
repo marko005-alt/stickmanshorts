@@ -773,7 +773,7 @@ export function drawWeather(ctx: Ctx, setting: Setting, weather: Weather, t: num
       for (let i = 0; i < 6; i++) {
         const y = 900 + i * 170;
         const x = ((r() * W + t * (20 + i * 8)) % (W + 800)) - 400;
-        ctx.fillStyle = "rgba(240,240,236,0.32)";
+        ctx.fillStyle = "rgba(240,240,236,0.2)";
         ctx.beginPath();
         ctx.ellipse(x, y, 420, 90, 0, 0, Math.PI * 2);
         ctx.ellipse(x + 700, y + 40, 360, 80, 0, 0, Math.PI * 2);

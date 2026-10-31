@@ -276,9 +276,9 @@ export function drawSceneProp(ctx: Ctx, prop: SceneProp, t: number, seed = 0) {
       ctx.ellipse(0, -150, 130, 56, 0, 0, Math.PI * 2);
       fs(ctx, coat);
       ctx.save();
-      ctx.translate(100, -180);
-      ctx.rotate(-0.6 + bob * 0.01);
-      rect(ctx, -10, -120, 56, 130, coat);
+      ctx.translate(96, -170);
+      ctx.rotate(0.5 + bob * 0.01);
+      rect(ctx, -28, -130, 56, 140, coat);
       ctx.restore();
       ctx.save();
       ctx.translate(176, -300 + bob);
@@ -289,7 +289,7 @@ export function drawSceneProp(ctx: Ctx, prop: SceneProp, t: number, seed = 0) {
       circ(ctx, -18, -10, 5, INK, 0);
       poly(ctx, [[-44, -24], [-36, -56], [-24, -26]], coat, 4);
       ctx.restore();
-      stroke(ctx, [[110, -250], [140, -320 + bob]], 14, "#3a2618");
+      stroke(ctx, [[96, -200], [140, -296 + bob]], 14, "#3a2618");
       rect(ctx, -30, -214, 70, 22, HOT_RED, 4);
       break;
     }
