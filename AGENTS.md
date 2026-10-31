@@ -14,6 +14,7 @@
 - Shorts generator logic lives in `src/lib/shorts/`; UI in `src/components/studio/`. Why: keeps the canvas engine framework-free and testable.
 - Every video frame is drawn by the pure `renderFrame(ctx, story, timeline, t, style)`; live preview and MP4 export both call it. Why: what you preview is exactly what you download.
 - Characters are drawn procedurally on canvas (no image assets); costumes come from AI picks plus keyword rules in `characters.ts`. Why: any topic gets matching characters for free.
+- Scene dressing (setting, time of day, weather, up to 3 scene props, one focus icon) is picked per beat by the AI and backfilled by keyword rules in `props.ts`; props and icons are drawn procedurally in `scene-props.ts`. Why: every frame shows the story even when the AI leaves gaps.
 - Narration uses in-browser Piper voices (`@diffusionstudio/vits-web`, loaded via dynamic import only in the browser); character lines are pitch-shifted copies of the narrator voice. Why: zero paid TTS and audio we can encode into the file.
 - Mouth sync is driven by the loudness envelope of the mixed audio; word timings are estimated per line by word length. Why: Piper gives no word timestamps.
 - MP4 export runs offline through WebCodecs (`mediabunny`), preferring H.264/AAC. Why: faster than real-time and no server rendering.
