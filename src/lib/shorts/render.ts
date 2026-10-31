@@ -1,8 +1,19 @@
-// Frame compositor: background → characters → captions → overlays.
-// A pure function of (story, timeline, t) so preview and export match exactly.
-import { drawBackground, drawPaperOverlay, GROUND, H, W } from "./backgrounds";
+// Frame compositor: background → time/weather → props → characters → icon →
+// captions → overlays. A pure function of (story, timeline, t) so preview and
+// export match exactly.
+import {
+  drawBackground,
+  drawPaperOverlay,
+  drawSkyMood,
+  drawWeather,
+  GROUND,
+  H,
+  HORIZON,
+  W,
+} from "./backgrounds";
 import { drawCharacter } from "./draw-character";
 import { HOT_RED, INK, NEON, PAPER } from "./palette";
+import { drawFocusIcon, drawSceneProp } from "./scene-props";
 import { activeWordIndex, chunkWords, isMouthOpen } from "./timing";
 import type { CaptionStyle, Character, Story, Timeline, TimedBeat } from "./types";
 
@@ -226,6 +237,9 @@ function beatAt(timeline: Timeline, t: number): TimedBeat | null {
   return beats[0] ?? null;
 }
 
+const poseFor = (beat: TimedBeat, id: string, i: number) =>
+  beat.speaker === id || (beat.speaker === "narrator" && i === 0) ? beat.pose : "idle";
+
 function drawCast(
   ctx: Ctx,
   story: Story,
@@ -243,31 +257,35 @@ function drawCast(
   const prevCast = prev?.onScreen ?? [];
   const prevXs = slotXs(prevCast.length);
 
-  // name tags first so bodies overlap nothing important
   cast.forEach((c, i) => {
     const targetX = xs[i] ?? W / 2;
     const pi = prevCast.indexOf(c.id);
-    const fromX =
-      pi >= 0
-        ? (prevXs[pi] ?? targetX)
-        : beat.index === 0
-          ? targetX // first frame doubles as the thumbnail: start on screen
-          : targetX < W / 2
-            ? -260
-            : W + 260;
-    const p = pi >= 0 ? easeOut(clamp01(local / 0.35)) : easeOutBack(clamp01(local / 0.45));
+    const entering = pi < 0 && beat.index !== 0; // first frame doubles as the thumbnail
+    const fromX = pi >= 0 ? (prevXs[pi] ?? targetX) : !entering ? targetX : targetX < W / 2 ? -260 : W + 260;
+    const dur = entering ? 0.6 : 0.4;
+    const p = easeOut(clamp01(local / dur));
     const x = fromX + (targetX - fromX) * p;
+    const moving = Math.abs(targetX - fromX) > 20;
+    const walk = moving ? clamp01((1 - p) * 3) : 0;
     const speaking = beat.speaker === c.id;
     const mouthOpen =
       speaking && !!timeline && isMouthOpen(timeline.envelope, timeline.envelopeRate, t);
     const emotion = speaking || beat.speaker === "narrator" || i === 0 ? beat.emotion : "neutral";
-    const pose = speaking || (beat.speaker === "narrator" && i === 0) ? beat.pose : "idle";
+    const pose = poseFor(beat, c.id, i);
+    const prevPose = prev && pi >= 0 ? poseFor(prev, c.id, pi) : pose;
     let y = GROUND + Math.sin(t * 2.2 + i * 1.7) * 4;
     if (mouthOpen) y -= 6;
     if (emotion === "shocked") y -= Math.max(0, 1 - local / 0.4) * 80 * Math.abs(Math.sin(local * 8));
     if (emotion === "happy") y -= Math.abs(Math.sin(t * 5 + i)) * 10;
     const shake = emotion === "angry" ? Math.sin(t * 45 + i) * 3 : 0;
-    const facing: 1 | -1 = cast.length === 1 ? 1 : targetX > W / 2 ? -1 : 1;
+    const restFacing: 1 | -1 = cast.length === 1 ? 1 : targetX > W / 2 ? -1 : 1;
+    const facing: 1 | -1 = walk > 0.3 ? (targetX > fromX ? 1 : -1) : restFacing;
+
+    // OverSimplified-style burst behind whoever reacts strongly
+    if ((speaking || (beat.speaker === "narrator" && i === 0)) && (emotion === "shocked" || emotion === "angry") && local < 1.2) {
+      drawBurst(ctx, x, GROUND - 260 * scale, t, emotion === "angry", 1 - clamp01((local - 0.8) / 0.4));
+    }
+
     drawCharacter(ctx, c, {
       x: x + shake,
       y,
@@ -279,24 +297,99 @@ function drawCast(
       speaking,
       t,
       seed: i * 2.3,
+      walk,
+      prevPose,
+      poseBlend: easeOut(clamp01(local / 0.3)),
     });
     if (p > 0.6) drawNameTag(ctx, c.name, x, GROUND + 70);
   });
 }
 
+function drawBurst(ctx: Ctx, x: number, y: number, t: number, angry: boolean, alpha: number) {
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(t * 0.4);
+  ctx.globalAlpha = alpha * (angry ? 0.35 : 0.5);
+  ctx.fillStyle = angry ? HOT_RED : PAPER;
+  for (let i = 0; i < 16; i++) {
+    ctx.rotate((Math.PI * 2) / 16);
+    ctx.beginPath();
+    ctx.moveTo(-18, -120);
+    ctx.lineTo(0, -620);
+    ctx.lineTo(18, -120);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ───────────────────────── props + focus icon ─────────────────────────
+
+const PROP_SLOTS = [
+  { x: 135, y: GROUND - 60, s: 0.8 },
+  { x: 945, y: GROUND - 60, s: 0.8 },
+  { x: 540, y: HORIZON + 70, s: 0.55 },
+];
+
+function drawProps(ctx: Ctx, beat: TimedBeat, prev: TimedBeat | null, t: number, instant: boolean) {
+  const local = t - beat.start;
+  const sameScene = !!prev && prev.setting === beat.setting;
+  // draw the distant (centre) slot first so near props overlap it
+  const order = [2, 0, 1];
+  for (const slot of order) {
+    const prop = beat.props[slot];
+    const pos = PROP_SLOTS[slot];
+    if (!prop || !pos) continue;
+    const isNew = !(sameScene && prev?.props.includes(prop));
+    const appear = instant || !isNew ? 1 : easeOutBack(clamp01((local - slot * 0.08) / 0.4));
+    if (appear <= 0) continue;
+    const flip = slot === 1 ? -1 : 1;
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(pos.s * flip, pos.s * appear);
+    // shadow
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 120, 16, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.16)";
+    ctx.fill();
+    drawSceneProp(ctx, prop, t, slot * 1.7);
+    ctx.restore();
+  }
+}
+
+const FOCUS_Y = 420;
+
+function focusAppear(beat: TimedBeat, prev: TimedBeat | null, next: TimedBeat | null, t: number) {
+  if (!beat.focus) return 0;
+  const local = t - beat.start;
+  const fresh = !prev || prev.focus !== beat.focus;
+  const inK = fresh ? easeOutBack(clamp01((local - 0.12) / 0.45)) : 1;
+  const leaving = !next || next.focus !== beat.focus;
+  const outK = leaving && next ? clamp01((beat.end - t) / 0.18) : 1;
+  return Math.min(inK, outK) * 0.9;
+}
+
+// ───────────────────────── cover ─────────────────────────
+
 /** Cover frame shown before the voice-over is ready. */
 function drawCover(ctx: Ctx, story: Story | null, t: number) {
-  const setting = story?.beats[0]?.setting ?? "village";
+  const first = story?.beats[0];
+  const setting = first?.setting ?? "village";
   drawBackground(ctx, setting, t);
   if (story) {
     const fakeBeat: TimedBeat = {
-      ...(story.beats[0] ?? {
+      ...(first ?? {
         section: "hook",
         speaker: "narrator",
         text: "",
         emotion: "happy",
         pose: "cheer",
         setting,
+        time: "day",
+        weather: "clear",
+        props: [],
+        focus: null,
         onScreen: [],
       }),
       onScreen: story.characters.slice(0, 3).map((c) => c.id),
@@ -308,7 +401,11 @@ function drawCover(ctx: Ctx, story: Story | null, t: number) {
       end: 0,
       words: [],
     };
+    drawSkyMood(ctx, setting, fakeBeat.time, fakeBeat.weather, t);
+    drawProps(ctx, fakeBeat, null, t, true);
     drawCast(ctx, story, fakeBeat, null, t, null);
+    drawWeather(ctx, setting, fakeBeat.weather, t);
+    if (fakeBeat.focus) drawFocusIcon(ctx, fakeBeat.focus, W / 2, FOCUS_Y, t, 0.9);
     drawTitle(ctx, story.title);
   } else {
     drawCharacter(
@@ -348,6 +445,33 @@ function drawCover(ctx: Ctx, story: Story | null, t: number) {
   drawPaperOverlay(ctx);
 }
 
+/** Page-swipe wipe used when the story moves to a new place. */
+function drawWipe(ctx: Ctx, local: number) {
+  const dur = 0.34;
+  if (local >= dur) return;
+  const p = easeOut(clamp01(local / dur));
+  const edge = -260 + (W + 620) * p;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(edge + 180, 0);
+  ctx.lineTo(W + 400, 0);
+  ctx.lineTo(W + 400, H);
+  ctx.lineTo(edge - 180, H);
+  ctx.closePath();
+  ctx.fillStyle = PAPER;
+  ctx.fill();
+  ctx.lineWidth = 16;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(edge + 180 + 40, 0);
+  ctx.lineTo(edge - 180 + 40, H);
+  ctx.lineWidth = 22;
+  ctx.strokeStyle = NEON;
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderFrame(
   ctx: Ctx,
   story: Story | null,
@@ -368,28 +492,35 @@ export function renderFrame(
     return;
   }
   const prev = beat.index > 0 ? (timeline.beats[beat.index - 1] ?? null) : null;
+  const next = timeline.beats[beat.index + 1] ?? null;
   const local = t - beat.start;
+  const span = Math.max(0.5, beat.end - beat.start);
+  const progress = clamp01(local / span);
 
-  // zoom punch on every beat
+  // camera: zoom punch on every beat, slow push-in + drift, shake on shocks
   const punch = 1 + 0.035 * Math.max(0, 1 - local / 0.35);
+  const push = 1 + 0.045 * easeOut(progress);
+  const drift = (beat.index % 2 ? 1 : -1) * 24 * (progress - 0.5);
+  const shakeK = beat.emotion === "shocked" ? Math.max(0, 1 - local / 0.35) : 0;
+  const shakeX = Math.sin(t * 70) * 10 * shakeK;
+  const shakeY = Math.cos(t * 55) * 8 * shakeK;
   ctx.save();
-  ctx.translate(W / 2, H * 0.6);
-  ctx.scale(punch, punch);
+  ctx.translate(W / 2 + drift + shakeX, H * 0.6 + shakeY);
+  ctx.scale(punch * push, punch * push);
   ctx.translate(-W / 2, -H * 0.6);
   drawBackground(ctx, beat.setting, t);
+  drawSkyMood(ctx, beat.setting, beat.time, beat.weather, t);
+  drawProps(ctx, beat, prev, t, beat.index === 0);
   drawCast(ctx, story, beat, prev, t, timeline);
   ctx.restore();
 
+  drawWeather(ctx, beat.setting, beat.weather, t);
   if (beat.section === "cta") drawSubscribe(ctx, local);
+  if (beat.focus) drawFocusIcon(ctx, beat.focus, W / 2, FOCUS_Y, t, focusAppear(beat, prev, next, t));
   drawPaperOverlay(ctx);
+  if (prev && prev.setting !== beat.setting) drawWipe(ctx, local);
   drawTitle(ctx, story.title);
   drawCaptions(ctx, beat, t, style);
-
-  // white flash when the scene changes
-  if (prev && prev.setting !== beat.setting && local < 0.22) {
-    ctx.fillStyle = `rgba(255,250,240,${0.8 * (1 - local / 0.22)})`;
-    ctx.fillRect(0, 0, W, H);
-  }
   ctx.restore();
 }
 

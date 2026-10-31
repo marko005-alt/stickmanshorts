@@ -1018,7 +1018,7 @@ export function drawCharacter(ctx: Ctx, c: Character, o: CharacterDrawOptions) {
 
   ctx.save();
   upper();
-  drawCapeBack(ctx, c, o.t + walk * o.t);
+  drawCapeBack(ctx, c, o.t);
   ctx.restore();
 
   // legs (stride while walking)
